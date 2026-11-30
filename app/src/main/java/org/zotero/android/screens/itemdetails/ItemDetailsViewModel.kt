@@ -1425,6 +1425,9 @@ class ItemDetailsViewModel @Inject constructor(
                 is LongPressOptionItem.DeleteAttachmentFile -> {
                     deleteFile(longPressOptionItem.attachment)
                 }
+                is LongPressOptionItem.OpenAttachmentWithAnotherApp -> {
+                    openWithAnotherApp(longPressOptionItem.attachment)
+                }
                 is LongPressOptionItem.MoveToStandaloneAttachment -> {
                     moveToStandalone(longPressOptionItem.attachment)
                 }
@@ -1469,6 +1472,8 @@ class ItemDetailsViewModel @Inject constructor(
         val actions = mutableListOf<LongPressOptionItem>()
         val attachmentType = attachment.type
         if (attachmentType is Attachment.Kind.file && attachmentType.location == Attachment.FileLocation.local) {
+            // Fork: hand the file to another app (e.g. BOOX NeoReader) via the system chooser.
+            actions.add(LongPressOptionItem.OpenAttachmentWithAnotherApp(attachment))
             actions.add(LongPressOptionItem.DeleteAttachmentFile(attachment))
         }
 
@@ -1701,6 +1706,20 @@ class ItemDetailsViewModel @Inject constructor(
         val params = navigationParamsMarshaller.encodeObjectToBase64(pdfReaderArgs, StandardCharsets.UTF_8)
         val encodedFilePath = Uri.encode(file.absolutePath)
         triggerEffect(NavigateToPdfScreen(params, encodedFilePath))
+    }
+
+    private fun openWithAnotherApp(attachment: Attachment) {
+        val attachmentType = attachment.type as? Attachment.Kind.file ?: return
+        val file = fileStore.attachmentFileForReading(
+            libraryId = attachment.libraryId,
+            key = attachment.key,
+            filename = attachmentType.filename,
+        )
+        if (!file.exists()) {
+            Timber.w("ItemDetailsViewModel: can't open ${attachment.key} with another app, file is missing")
+            return
+        }
+        openFile(file, attachmentType.contentType)
     }
 
     private fun openFile(file: File, mime: String) {

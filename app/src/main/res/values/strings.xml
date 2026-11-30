@@ -102,5 +102,7 @@
     <string name="pdf_settings_word_spacing_title">Word spacing</string>
     <string name="pdf_settings_letter_spacing_title">Letter spacing</string>
     <string name="pdf_settings_page_width_title">Page width</string>
+    <!-- Fork -->
+    <string name="item_detail_open_with_another_app">Open with another app…</string>
 
 </resources>

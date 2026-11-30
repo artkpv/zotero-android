@@ -36,6 +36,11 @@ sealed class LongPressOptionItem(
         resIcon = Drawables.delete_24px
     )
 
+    data class OpenAttachmentWithAnotherApp(val attachment: Attachment): LongPressOptionItem(
+        titleId = Strings.item_detail_open_with_another_app,
+        resIcon = Drawables.ic_open_in_browser_24dp
+    )
+
     data class DeleteAttachmentFile(val attachment: Attachment): LongPressOptionItem(
         titleId = Strings.item_detail_delete_attachment_file,
         resIcon = Drawables.file_download_off_24px

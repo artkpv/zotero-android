@@ -26,7 +26,6 @@ The branch `syncthing-storage` is upstream `master` plus one small commit (about
    .zotero-ft-info
    .zotero-reader-state
    ```
-   On Android, set the folder type to **Receive Only**.
 2. Install the app, log in, and let the library sync.
 3. Open Settings → Attachment folder (Syncthing):
    1. Grant all files access.

@@ -83,6 +83,10 @@ open class Defaults @Inject constructor(
 
     private val doNotShowAppUpdateBannerBeforeTime = "doNotShowAppUpdateBannerBeforeTime"
 
+    // Fork: read attachments from an external (e.g. Syncthing-synced) folder laid out as <KEY>/<filename>.
+    private val isExternalStorageEnabled = "isExternalStorageEnabled"
+    private val externalStorageRoot = "externalStorageRoot"
+
     private val sharedPreferences: SharedPreferences by lazy {
         context.getSharedPreferences(
             sharedPrefsFile,
@@ -355,6 +359,22 @@ open class Defaults @Inject constructor(
 
     fun getLastStylesCommitHash(): String {
         return sharedPreferences.getString(lastStylesCommitHash, "") ?: ""
+    }
+
+    fun setExternalStorageEnabled(newValue: Boolean) {
+        sharedPreferences.edit { putBoolean(isExternalStorageEnabled, newValue) }
+    }
+
+    fun isExternalStorageEnabled(): Boolean {
+        return sharedPreferences.getBoolean(isExternalStorageEnabled, false)
+    }
+
+    fun setExternalStorageRoot(path: String?) {
+        sharedPreferences.edit { putString(externalStorageRoot, path) }
+    }
+
+    fun getExternalStorageRoot(): String? {
+        return sharedPreferences.getString(externalStorageRoot, null)
     }
 
     fun setWebDavEnabled(newValue: Boolean) {

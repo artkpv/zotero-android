@@ -1970,6 +1970,10 @@ class ReaderViewModel @Inject constructor(
 
 
     fun checkWhetherMd5Changed(item: RItem): Boolean {
+        if (fileStore.isInExternalStorage(this.originalFile)) {
+            // Fork: files in the external folder are owned by Syncthing, backend md5 is irrelevant.
+            return false
+        }
         val md5 = FileHelper.cachedMD5(this.originalFile)
         if (md5 == null || item.backendMd5.isEmpty() || item.backendMd5 == md5) {
             return false

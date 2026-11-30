@@ -268,7 +268,7 @@ internal class AllItemsViewModel @Inject constructor(
                 is Attachment.Kind.file -> {
                     val filename = attachmentType.filename
                     val contentType = attachmentType.contentType
-                    val file = fileStore.attachmentFile(
+                    val file = fileStore.attachmentFileForReading(
                         libraryId = library.identifier,
                         key = attachment.key,
                         filename = filename,

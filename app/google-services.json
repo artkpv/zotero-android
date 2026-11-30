@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "placeholder",
         "android_client_info": {
-          "package_name": "org.zotero.android"
+          "package_name": "org.zotero.android.syncthing"
         }
       },
       "oauth_client": [
@@ -38,7 +38,7 @@
       "client_info": {
         "mobilesdk_app_id": "placeholder",
         "android_client_info": {
-          "package_name": "org.zotero.android.debug"
+          "package_name": "org.zotero.android.syncthing.debug"
         }
       },
       "oauth_client": [

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import okhttp3.internal.closeQuietly
 import org.zotero.android.androidx.content.getFileSize
+import org.zotero.android.architecture.Defaults
 import org.zotero.android.backgrounduploader.BackgroundUpload
 import org.zotero.android.database.objects.RCustomLibraryType
 import org.zotero.android.helpers.FileHelper
@@ -20,6 +21,7 @@ import org.zotero.android.sync.LibraryIdentifier
 import org.zotero.android.sync.SyncObject
 import timber.log.Timber
 import java.io.File
+import java.text.Normalizer
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -37,7 +39,8 @@ class FileStore @Inject constructor (
     private val context: Context,
     private val dispatcher: CoroutineDispatcher,
     val dataMarshaller: DataMarshaller,
-    private val gson: Gson
+    private val gson: Gson,
+    private val defaults: Defaults,
 ) {
 
     private lateinit var rootDirectory: File
@@ -194,6 +197,65 @@ class FileStore @Inject constructor (
             file.delete()
         }
         return file
+    }
+
+    /**
+     * Fork: root of the external attachment folder (desktop-style `<KEY>/<filename>` layout,
+     * e.g. kept in sync by Syncthing), or null when the feature is off.
+     *
+     * The external folder is treated as READ-ONLY. Nothing in the app may create, rename,
+     * overwrite or delete anything below it. All write paths keep using [attachmentFile],
+     * which always points to app-private storage.
+     */
+    fun externalStorageRoot(): File? {
+        if (!defaults.isExternalStorageEnabled()) {
+            return null
+        }
+        val path = defaults.getExternalStorageRoot()?.trim()
+        if (path.isNullOrEmpty()) {
+            return null
+        }
+        return File(path)
+    }
+
+    fun isExternalStorageActive(): Boolean = externalStorageRoot() != null
+
+    /**
+     * Fork: looks up `<root>/<key>/<filename>` without creating anything. Library id is ignored on
+     * purpose: desktop storage is flat by item key for all libraries. Falls back to a
+     * Unicode-normalisation-insensitive match (macOS/Linux can store NFD names).
+     */
+    fun externalAttachmentFile(key: String, filename: String): File? {
+        val root = externalStorageRoot() ?: return null
+        val directory = File(root, key)
+        val file = File(directory, filename)
+        if (file.isFile) {
+            return file
+        }
+        val wanted = Normalizer.normalize(filename, Normalizer.Form.NFC)
+        val names = directory.list() ?: return null
+        val match = names.firstOrNull { Normalizer.normalize(it, Normalizer.Form.NFC) == wanted }
+            ?: return null
+        return File(directory, match).takeIf { it.isFile }
+    }
+
+    /**
+     * Fork: file to READ an attachment from. Prefers the external folder when enabled and the file
+     * is there, otherwise returns the regular app-private location ([attachmentFile]).
+     */
+    fun attachmentFileForReading(
+        libraryId: LibraryIdentifier,
+        key: String,
+        filename: String,
+    ): File {
+        return externalAttachmentFile(key = key, filename = filename)
+            ?: attachmentFile(libraryId = libraryId, key = key, filename = filename)
+    }
+
+    fun isInExternalStorage(file: File): Boolean {
+        val root = externalStorageRoot() ?: return false
+        val rootPath = root.absoluteFile.normalize().path.trimEnd('/') + "/"
+        return file.absoluteFile.normalize().path.startsWith(rootPath)
     }
 
     fun attachmentDirectory(libraryId: LibraryIdentifier, key: String): File {

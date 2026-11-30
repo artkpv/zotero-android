@@ -28,6 +28,7 @@ internal fun SettingsScreen(
     toDebugScreen: () -> Unit,
     toCiteScreen: () -> Unit,
     toQuickCopyScreen: () -> Unit,
+    toExternalStorageScreen: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     AppThemeM3 {
@@ -63,6 +64,10 @@ internal fun SettingsScreen(
                 NewSettingsItem(
                     title = stringResource(id = Strings.settings_sync_account),
                     onItemTapped = toAccountScreen,
+                )
+                NewSettingsItem(
+                    title = "Attachment folder (Syncthing)",
+                    onItemTapped = toExternalStorageScreen,
                 )
 
                 NewSettingsDivider()

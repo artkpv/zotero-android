@@ -317,7 +317,7 @@ class PdfWorkerController @Inject constructor(
         )!!
         val filename = (attachment.type as Attachment.Kind.file).filename
 
-        val attachmentFile = fileStore.attachmentFile(
+        val attachmentFile = fileStore.attachmentFileForReading(
             libraryId = libraryId,
             key = itemKey,
             filename = filename,

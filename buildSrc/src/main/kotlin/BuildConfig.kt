@@ -1,5 +1,5 @@
 object BuildConfig {
-    const val appId = "org.zotero.android"
+    const val appId = "org.zotero.android.syncthing"
     const val minSdkVersion = 23
     const val compileSdkVersion = 37
     const val targetSdk = 36

@@ -1,5 +1,8 @@
 package org.zotero.android.attachmentdownloader
 
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -13,6 +16,7 @@ import org.zotero.android.database.objects.Attachment.FileLocation
 import org.zotero.android.database.objects.Attachment.Kind
 import org.zotero.android.database.requests.MarkFileAsDownloadedDbRequest
 import org.zotero.android.files.FileStore
+import org.zotero.android.androidx.content.longToast
 import org.zotero.android.helpers.Unzipper
 import org.zotero.android.sync.LibraryIdentifier
 import org.zotero.android.webdav.WebDavController
@@ -34,11 +38,13 @@ class AttachmentDownloader @Inject constructor(
     private val unzipper: Unzipper,
     private val webDavController: WebDavController,
     private val sessionStorage: WebDavSessionStorage,
+    private val context: Context,
 ) {
     sealed class Error : Exception() {
         object incompatibleAttachment : Error()
         object zipDidntContainRequestedFile : Error()
         object cantUnzipSnapshot : Error()
+        object missingInExternalStorage : Error()
     }
 
     data class Download(
@@ -137,6 +143,10 @@ class AttachmentDownloader @Inject constructor(
                                 }
 
                                 FileLocation.remote, FileLocation.remoteMissing, FileLocation.localAndChangedRemotely -> {
+                                    if (fileStorage.isExternalStorageActive()) {
+                                        // Fork: files come only from the external folder.
+                                        continue
+                                    }
                                     Timber.i("AttachmentDownloader: batch download remote${if (location == FileLocation.remoteMissing) "ly missing" else ""} file ${attachment.key}")
                                     val file = fileStorage.attachmentFile(
                                         attachment.libraryId,
@@ -240,6 +250,21 @@ class AttachmentDownloader @Inject constructor(
                             }
 
                             FileLocation.remote, FileLocation.remoteMissing -> {
+                                if (fileStorage.isExternalStorageActive()) {
+                                    // Fork: never download; the file must arrive via the external folder.
+                                    Timber.i("AttachmentDownloader: ${attachment.key}/$filename missing in external folder")
+                                    val message = "Not in the attachment folder yet:\n${attachment.key}/$filename"
+                                    Handler(Looper.getMainLooper()).post { context.longToast(message) }
+                                    attachmentDownloaderEventStream.emitAsync(
+                                        Update.init(
+                                            key = attachment.key,
+                                            parentKey = parentKey,
+                                            libraryId = attachment.libraryId,
+                                            kind = Update.Kind.failed(Error.missingInExternalStorage)
+                                        )
+                                    )
+                                    return
+                                }
                                 Timber.i("AttachmentDownloader: download remote${if (location == FileLocation.remoteMissing) "ly missing" else ""} file ${attachment.key}")
 
                                 val file = fileStorage.attachmentFile(

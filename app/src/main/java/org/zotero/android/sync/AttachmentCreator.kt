@@ -233,7 +233,7 @@ class AttachmentCreator {
                 item,
                 ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(contentType)
             )
-            val file = fileStorage.attachmentFile(
+            val file = fileStorage.attachmentFileForReading(
                 libraryId = libraryId,
                 key = item.key,
                 filename = filename,
@@ -314,6 +314,16 @@ class AttachmentCreator {
         ): Attachment.FileLocation {
             if (isForceRemote) {
                 return Attachment.FileLocation.remote
+            }
+            if (fileStorage.isExternalStorageActive()) {
+                // Fork: external (Syncthing) folder is the source of truth for files. Never hash or
+                // compare with backend md5 there, and never offer downloads for missing files.
+                if (fileStorage.isInExternalStorage(file)) {
+                    return Attachment.FileLocation.local
+                }
+                if (!file.exists()) {
+                    return Attachment.FileLocation.remoteMissing
+                }
             }
             val webDavEnabled = defaults.isWebDavEnabled()
             return if (file.exists()|| (webDavEnabled && file.copyWithExt("zip").exists())) {

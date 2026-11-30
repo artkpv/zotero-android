@@ -49,7 +49,13 @@ internal fun NavGraphBuilder.settingsNavScreens(
         toDebugScreen = navigation::toDebugScreen,
         toCiteScreen = navigation::toCiteScreen,
         toQuickCopyScreen = navigation::toQuickCopyScreen,
+        toExternalStorageScreen = navigation::toExternalStorageScreen,
     )
+    composable(route = SettingsDestinations.EXTERNAL_STORAGE) {
+        org.zotero.android.screens.settings.externalstorage.SettingsExternalStorageScreen(
+            onBack = navigation::onBack,
+        )
+    }
     accountScreen(
         onBack = navigation::onBack,
         onOpenWebpage = onOpenWebpage,
@@ -85,6 +91,7 @@ fun NavGraphBuilder.settingsScreen(
     toDebugScreen: () -> Unit,
     toCiteScreen: () -> Unit,
     toQuickCopyScreen: () -> Unit,
+    toExternalStorageScreen: () -> Unit,
     onBack: () -> Unit,
 ) {
     composable(
@@ -97,6 +104,7 @@ fun NavGraphBuilder.settingsScreen(
             toDebugScreen = toDebugScreen,
             toCiteScreen = toCiteScreen,
             toQuickCopyScreen = toQuickCopyScreen,
+            toExternalStorageScreen = toExternalStorageScreen,
         )
     }
 }
@@ -230,6 +238,11 @@ private object SettingsDestinations {
     const val CITE_SEARCH = "citeSearch"
     const val QUICK_COPY = "quickCopy"
     const val STYLE_PICKER = "stylePicker"
+    const val EXTERNAL_STORAGE = "externalStorage"
+}
+
+fun ZoteroNavigation.toExternalStorageScreen() {
+    navController.navigate(SettingsDestinations.EXTERNAL_STORAGE)
 }
 
 fun ZoteroNavigation.toSettingsScreen() {

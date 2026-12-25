@@ -44,7 +44,7 @@ git clone --recurse-submodules -b syncthing-storage https://github.com/artkpv/zo
 cd zotero-android
 for s in bundle_translators.py bundle_translation.py bundle_pdf-worker.py bundle_citation_proc.py \
          bundle_csl_locales.py bundle_styles.py; do python3 scripts/$s; done
-bash scripts/bundle_utilities.sh && bash scripts/bundle_reader.sh && bash scripts/bundle_document-worker.sh
+bash scripts/bundle_utilities.sh && bash scripts/bundle_reader.sh && bash scripts/bundle_document-worker.sh && bash scripts/bundle_note_editor.sh
 ./gradlew --no-configuration-cache :app:assembleDevDebug
 adb install -r app/build/outputs/apk/dev/debug/app-dev-debug.apk
 ```

@@ -15,7 +15,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.realm.OrderedCollectionChangeSet
 import io.realm.RealmObjectChangeListener
 import io.realm.RealmResults
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
@@ -63,6 +65,7 @@ import org.zotero.android.database.requests.ReadItemDbRequest
 import org.zotero.android.database.requests.StorePageForItemDbRequest
 import org.zotero.android.database.requests.key
 import org.zotero.android.documentworker.DocumentWorkerController
+import org.zotero.android.pdfworker.PdfWorkerExportController
 import org.zotero.android.files.FileStore
 import org.zotero.android.helpers.FileHelper
 import org.zotero.android.helpers.formatter.iso8601DateFormatV3
@@ -90,6 +93,7 @@ import org.zotero.android.screens.reader.data.ReaderAnnotationsFilter
 import org.zotero.android.screens.reader.data.ReaderArgs
 import org.zotero.android.screens.reader.data.ReaderDocumentData
 import org.zotero.android.screens.reader.data.ReaderFileType
+import org.zotero.android.screens.reader.data.ReaderInitialLocation
 import org.zotero.android.screens.reader.data.ReaderOutline
 import org.zotero.android.screens.reader.data.ReaderPage
 import org.zotero.android.screens.reader.data.ReaderWebData
@@ -162,6 +166,7 @@ class ReaderViewModel @Inject constructor(
     private val lastReadWatcher: LastReadWatcher,
     private val progressHandler: SyncProgressHandler,
     private val documentWorkerController: DocumentWorkerController,
+    private val pdfWorkerExportController: PdfWorkerExportController,
 
     stateHandle: SavedStateHandle,
 ) : BaseViewModel2<ReaderViewState, ReaderViewEffect>(ReaderViewState())  {
@@ -223,6 +228,8 @@ class ReaderViewModel @Inject constructor(
         val argsEncoded = stateHandle.get<String>(ARG_READER_SCREEN).require()
         navigationParamsMarshaller.decodeObjectFromBase64(argsEncoded)
     }
+
+    private var pendingInitialLocation: ReaderInitialLocation? = null
 
     private val screenFileArgs: File by lazy {
         val filePathString = stateHandle.get<String>(ARG_READER_SCREEN_ENCODED_FILE_PATH_ARG).require()
@@ -536,6 +543,7 @@ class ReaderViewModel @Inject constructor(
         this.key = params.key
         this.parentKey = params.parentKey
         this.library = params.library
+        this.pendingInitialLocation = params.initialLocation
     }
 
 
@@ -1596,8 +1604,10 @@ class ReaderViewModel @Inject constructor(
                     file = this@ReaderViewModel.documentFile,
                     annotationsJson = json,
                     page = page,
-                    selectedAnnotationKey = viewState.selectedAnnotationKey
+                    selectedAnnotationKey = viewState.selectedAnnotationKey,
+                    initialLocation = pendingInitialLocation,
                 )
+                pendingInitialLocation = null
                 readerWebCallChainExecutor.loadDocument(
                     data = documentData,
                     isDark = pdfReaderCurrentThemeEventStream.currentValue()!!.isDark
@@ -1899,8 +1909,14 @@ class ReaderViewModel @Inject constructor(
             null
         }
 
-        if (viewState.pageProgress != pageProgress) {
-            updateState { copy(pageProgress = pageProgress) }
+        val pageIndicator = if (pageIndex != null && pagesCount != null && pagesCount > 0) {
+            "${pageIndex + 1} of $pagesCount"
+        } else {
+            null
+        }
+
+        if (viewState.pageProgress != pageProgress || viewState.pageIndicator != pageIndicator) {
+            updateState { copy(pageProgress = pageProgress, pageIndicator = pageIndicator) }
         }
     }
 
@@ -2264,6 +2280,65 @@ class ReaderViewModel @Inject constructor(
         updateState {
             copy(outlineExpandedNodes = newState)
         }
+    }
+
+    fun onShareButtonTapped() {
+        updateState {
+            copy(showSharePopup = true)
+        }
+    }
+
+    fun dismissSharePopup() {
+        updateState {
+            copy(showSharePopup = false)
+        }
+    }
+
+    fun onExportPdf() {
+        dismissSharePopup()
+        triggerEffect(ReaderViewEffect.ExportPdf(this.originalFile))
+    }
+
+    fun onExportAnnotatedPdf() {
+        dismissSharePopup()
+        if (viewState.isExportingPdf) {
+            return
+        }
+        updateState {
+            copy(isExportingPdf = true)
+        }
+        viewModelScope.launch {
+            try {
+                val annotationsJson = loadPdfAnnotationsJsonForExport()
+                val exportedFile = pdfWorkerExportController.exportWithAnnotations(
+                    file = this@ReaderViewModel.originalFile,
+                    annotationsJson = annotationsJson,
+                )
+                triggerEffect(ReaderViewEffect.ExportPdf(exportedFile))
+            } catch (e: TimeoutCancellationException) {
+                Timber.e(e, "ReaderViewModel: annotated pdf export timed out")
+                triggerEffect(ReaderViewEffect.ShowPdfExportFailed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "ReaderViewModel: can't export annotated pdf")
+                triggerEffect(ReaderViewEffect.ShowPdfExportFailed)
+            } finally {
+                updateState {
+                    copy(isExportingPdf = false)
+                }
+            }
+        }
+    }
+
+    private fun loadPdfAnnotationsJsonForExport(): String {
+        val (_, items) = loadItemAnnotations() ?: throw IllegalStateException("Can't load annotations")
+        val jsons = JsonArray()
+        for (item in items) {
+            val json = item.pdfAnnotation?.second ?: continue
+            jsons.add(json)
+        }
+        return jsons.toString()
     }
 
     fun onMoreOptionsForItemClicked() {
@@ -2946,6 +3021,7 @@ data class ReaderViewState(
     val toolColors: Map<ReaderAnnotationTool, String> = emptyMap(),
     val focusDocumentLocationAnnotationKey: String? = null,
     val pageProgress: String? = null,
+    val pageIndicator: String? = null,
     val canNavigateBack: Boolean = false,
     val canNavigateForward: Boolean = false,
     val fileType: ReaderFileType = ReaderFileType.EPUB,
@@ -2956,6 +3032,8 @@ data class ReaderViewState(
     val readingModeLoading: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val showSharePopup: Boolean = false,
+    val isExportingPdf: Boolean = false,
     ) : ViewState {
     fun isAnnotationSelected(annotationKey: String): Boolean {
         return this.selectedAnnotationKey == annotationKey
@@ -2979,6 +3057,11 @@ data class ReaderViewState(
         return fileType == ReaderFileType.PDF && !readingModeEnabled && isTopBarVisible && !isScrubberSuppressedByScroll
     }
 
+    /** Reading Mode has no scrubber, so it only shows which page the document is on. */
+    fun isReadingModePageIndicatorVisible(): Boolean {
+        return fileType == ReaderFileType.PDF && readingModeEnabled && isTopBarVisible && pageIndicator != null
+    }
+
 
 }
 
@@ -2998,6 +3081,8 @@ sealed class ReaderViewEffect : ViewEffect {
         val showAnnotationPopup: Boolean
     ) : ReaderViewEffect()
 
+    data class ExportPdf(val file: File) : ReaderViewEffect()
+    object ShowPdfExportFailed : ReaderViewEffect()
     data class OpenWebpage(val url: String) : ReaderViewEffect()
     data class OnPageChanged(val currentPage: Int) : ReaderViewEffect()
 }

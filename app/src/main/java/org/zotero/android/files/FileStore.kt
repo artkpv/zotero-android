@@ -619,6 +619,12 @@ class FileStore @Inject constructor (
         return folderPath
     }
 
+    fun pdfExportDirectory(): File {
+        val folderPath = File(getRootDirectory(), "pdf-export")
+        folderPath.mkdirs()
+        return folderPath
+    }
+
     fun sdtCacheDirectory(): File {
         val folderPath = File(getRootDirectory(), "sdt-cache")
         folderPath.mkdirs()
@@ -670,6 +676,12 @@ class FileStore @Inject constructor (
 
     fun readerDirectory(): File {
         val folderPath = File(getRootDirectory(), "reader")
+        folderPath.mkdirs()
+        return folderPath
+    }
+
+    fun noteEditorDirectory(): File {
+        val folderPath = File(getRootDirectory(), "note-editor")
         folderPath.mkdirs()
         return folderPath
     }
